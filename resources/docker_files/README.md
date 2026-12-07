@@ -37,27 +37,31 @@ The helper script `run.sh` can be used to launch a docker image:
 
 ## Running Coverity locally
 
-`run_coverity.sh` runs Coverity in Docker, without uploading by default. Have
-Docker, the rebuilt Ubuntu 24.04 image (including `file` and `python3-requests`),
-and an Mbed TLS checkout ready. The wrapper runs `scripts/min_requirements.py`
-inside a temporary container virtual environment before Coverity to install
-the checkout's Python dependencies.
-Export your project
-`COVERITY_TOKEN`, then pass your notification email, source directory and image
-name. The directory is mounted at `/var/lib/ws`, as in `run.sh`; results are
-saved in its `coverity-results` directory.
+`run_coverity.sh` captures a build in Docker; add `--upload` to submit it.
+Requires a checkout with submodules, our Ubuntu 24.04 image, and `COVERITY_TOKEN`.
+It runs `scripts/min_requirements.py`, then installs `requests` in a temporary venv.
+
+Pass the checkout directory and image tag (`ubuntu-24.04` below).
+`--email` overrides `mbed-tls-security@lists.trustedfirmware.org`.
+Output remains in the checkout after the container exits:
+
+- `cov-int/`: raw capture, including `cov-int/build-log.txt`.
+- `coverity-results/mbedtls-YY-MM-DD.tar.gz`: archive saved after a successful run,
+  with or without upload.
+
+Progress is printed to the terminal.
 
 ```sh
 export COVERITY_TOKEN=...
 
 # Automatic capture, without uploading
-resources/docker_files/run_coverity.sh --email mbed-tls-security@lists.trustedfirmware.org /path/to/mbedtls coverity-local
+resources/docker_files/run_coverity.sh /path/to/mbedtls ubuntu-24.04
 
 # Interactive shell; prints the capture command to run manually
-resources/docker_files/run_coverity.sh --interactive --email mbed-tls-security@lists.trustedfirmware.org /path/to/mbedtls coverity-local
+resources/docker_files/run_coverity.sh --interactive /path/to/mbedtls ubuntu-24.04
 
 # Capture and upload
-resources/docker_files/run_coverity.sh --upload --email mbed-tls-security@lists.trustedfirmware.org /path/to/mbedtls coverity-local
+resources/docker_files/run_coverity.sh --upload /path/to/mbedtls ubuntu-24.04
 ```
 
 ## Running the images manually
