@@ -177,6 +177,7 @@ def build_mbedtls(logger: logging.Logger, mbedtls_dir: pathlib.Path, tools_dir: 
     os.chdir(mbedtls_dir)
 
     # Ensure that given git directory is up to date.
+    logger.log(logging.INFO, 'Fetching Git refs')
     result = run(['git', 'fetch', '--all'], capture_output=True, check=True)
     logger.log(logging.INFO, result.stdout.decode("utf-8"))
 
@@ -197,15 +198,18 @@ def build_mbedtls(logger: logging.Logger, mbedtls_dir: pathlib.Path, tools_dir: 
     backup_config_files(logger, mbedtls_dir, False)
 
     # Ensure correct library build configuration.
+    logger.log(logging.INFO, 'Configuring Mbed TLS')
     result = run(['scripts/config.py', 'full_no_platform'], capture_output=True, check=True)
     logger.log(logging.INFO, result.stdout.decode("utf-8"))
 
 
     # Do pre-build steps.
+    logger.log(logging.INFO, 'Running pre-build steps')
     result = run(pre_build_step, capture_output=True, check=True, shell=True)
     logger.log(logging.INFO, result.stdout.decode("utf-8"))
 
     # Build.
+    logger.log(logging.INFO, 'Capturing build with cov-build')
     coverity_tool = tools_dir / 'bin' / 'cov-build'
     result = run([str(coverity_tool), '--dir', 'cov-int'] + shlex.split(build_step),
                  capture_output=True,
