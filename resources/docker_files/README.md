@@ -35,6 +35,31 @@ The helper script `run.sh` can be used to launch a docker image:
 - mounts a local directory on to the container at startup. Hence, a local checkout of Mbed TLS can be used and artefacts produced can be preserved even after exiting the image.
 - configures user ids for the docker user to be same as the host user to preserve the permissions on the files created or modified inside the docker.
 
+## Running Coverity locally
+
+`run_coverity.sh` runs Coverity in Docker, without uploading by default. Have
+Docker, the rebuilt Ubuntu 24.04 image (including `file` and `python3-requests`),
+and an Mbed TLS checkout ready. The wrapper runs `scripts/min_requirements.py`
+inside a temporary container virtual environment before Coverity to install
+the checkout's Python dependencies.
+Export your project
+`COVERITY_TOKEN`, then pass your notification email, source directory and image
+name. The directory is mounted at `/var/lib/ws`, as in `run.sh`; results are
+saved in its `coverity-results` directory.
+
+```sh
+export COVERITY_TOKEN=...
+
+# Automatic capture, without uploading
+resources/docker_files/run_coverity.sh --email mbed-tls-security@lists.trustedfirmware.org /path/to/mbedtls coverity-local
+
+# Interactive shell; prints the capture command to run manually
+resources/docker_files/run_coverity.sh --interactive --email mbed-tls-security@lists.trustedfirmware.org /path/to/mbedtls coverity-local
+
+# Capture and upload
+resources/docker_files/run_coverity.sh --upload --email mbed-tls-security@lists.trustedfirmware.org /path/to/mbedtls coverity-local
+```
+
 ## Running the images manually
 
 The following basic command starts docker in an interactive mode:
