@@ -208,6 +208,12 @@ def build_mbedtls(logger: logging.Logger, mbedtls_dir: pathlib.Path, tools_dir: 
     result = run(pre_build_step, capture_output=True, check=True, shell=True)
     logger.log(logging.INFO, result.stdout.decode("utf-8"))
 
+    # Each capture must contain results from only one host/container.
+    cov_int_dir = mbedtls_dir / 'cov-int'
+    if cov_int_dir.exists() or cov_int_dir.is_symlink():
+        logger.log(logging.INFO, 'Removing previous Coverity capture: %s', cov_int_dir)
+        shutil.rmtree(cov_int_dir)
+
     # Build.
     logger.log(logging.INFO, 'Capturing build with cov-build')
     coverity_tool = tools_dir / 'bin' / 'cov-build'
@@ -219,8 +225,6 @@ def build_mbedtls(logger: logging.Logger, mbedtls_dir: pathlib.Path, tools_dir: 
     # TODO, ensure enough units were compiled..
 
     # Tar up the results...
-    cov_int_dir = mbedtls_dir / 'cov-int' / ''
-
     logger.log(logging.INFO, 'Writing {} to tar file : {}'.format(cov_int_dir, tar_file_name))
 
     with tarfile.open(tar_file_name, "w:gz") as tar_file:
