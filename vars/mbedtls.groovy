@@ -100,7 +100,7 @@ void run_pr_job(boolean is_production, Collection<String> tls_branches, Collecti
             }
         }
 
-        lock(label: 'mbedtls-build-slot', priority: is_merge_queue ? 10 : 0) {
+        lock(label: 'mbedtls-build-slot', quantity: 1, priority: is_merge_queue ? 10 : 0) {
             List<BranchInfo> infos
 
             try {
@@ -206,7 +206,7 @@ void run_release_job(Collection<String> tls_branches, Collection<String> tf_psa_
     analysis.main_record_timestamps('run_release_job') {
         List<BranchInfo> infos = []
         try {
-            lock(label: 'mbedtls-build-slot', priority: 5) {
+            lock(label: 'mbedtls-build-slot', quantity: 1, priority: 5) {
                 stage('branch-info') {
                     infos = common.get_branch_information(tls_branches, tf_psa_crypto_branches)
                 }
