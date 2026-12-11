@@ -100,50 +100,50 @@ void run_pr_job(boolean is_production, Collection<String> tls_branches, Collecti
             }
         }
 
-        lock(label: 'mbedtls-build-slot', quantity: 1, priority: is_merge_queue ? 10 : 0) {
-            List<BranchInfo> infos
+        List<BranchInfo> infos
 
-            try {
-                common.maybe_notify_github('PENDING', 'In progress')
+        try {
+            common.maybe_notify_github('PENDING', 'In progress')
 
-                if (is_merge_queue) {
-                    // Fake required checks that don't run in the merge queue
-                    def skipped_checks = [
-                        'DCO',
-                        'docs/readthedocs.org:mbedtls-versioned',
-                        'Travis CI - Pull Request',
-                    ]
-                    for (check in skipped_checks) {
-                        common.maybe_notify_github('SUCCESS', 'Check passed on PR-head', check)
-                    }
+            if (is_merge_queue) {
+                // Fake required checks that don't run in the merge queue
+                def skipped_checks = [
+                    'DCO',
+                    'docs/readthedocs.org:mbedtls-versioned',
+                    'Travis CI - Pull Request',
+                ]
+                for (check in skipped_checks) {
+                    common.maybe_notify_github('SUCCESS', 'Check passed on PR-head', check)
                 }
-
-                common.init_docker_images()
-
-                stage('branch-info') {
-                    infos = common.get_branch_information(tls_branches, tf_psa_crypto_branches)
-                }
-
-                stage('pre-test-checks') {
-                    common.check_every_all_sh_component_will_be_run(infos)
-                }
-            } catch (err) {
-                def description = 'Pre-test checks failed.'
-                if (err.message?.startsWith('Pre-test checks')) {
-                    description = err.message
-                }
-                common.maybe_notify_github('FAILURE', description)
-                throw (err)
             }
 
-            try {
-                stage('tls-testing') {
+            common.init_docker_images()
+
+            stage('branch-info') {
+                infos = common.get_branch_information(tls_branches, tf_psa_crypto_branches)
+            }
+
+            stage('pre-test-checks') {
+                common.check_every_all_sh_component_will_be_run(infos)
+            }
+        } catch (err) {
+            def description = 'Pre-test checks failed.'
+            if (err.message?.startsWith('Pre-test checks')) {
+                description = err.message
+            }
+            common.maybe_notify_github('FAILURE', description)
+            throw (err)
+        }
+
+        try {
+            stage('tls-testing') {
+                lock(label: 'mbedtls-build-slot', quantity: 1, priority: is_merge_queue ? 10 : 0) {
                     run_tls_tests(infos)
                 }
-            } finally {
-                stage('result-analysis') {
-                    analysis.analyze_results(infos)
-                }
+            }
+        } finally {
+            stage('result-analysis') {
+                analysis.analyze_results(infos)
             }
         }
 
@@ -206,12 +206,14 @@ void run_release_job(Collection<String> tls_branches, Collection<String> tf_psa_
     analysis.main_record_timestamps('run_release_job') {
         List<BranchInfo> infos = []
         try {
-            lock(label: 'mbedtls-build-slot', quantity: 1, priority: 5) {
-                stage('branch-info') {
-                    infos = common.get_branch_information(tls_branches, tf_psa_crypto_branches)
-                }
-                try {
-                    stage('tls-testing') {
+            common.init_docker_images()
+
+            stage('branch-info') {
+                infos = common.get_branch_information(tls_branches, tf_psa_crypto_branches)
+            }
+            try {
+                stage('tls-testing') {
+                    lock(label: 'mbedtls-build-slot', quantity: 1, priority: 5) {
                         def jobs = infos.collectEntries { info ->
                             return gen_jobs.gen_release_jobs(info)
                         }
@@ -222,10 +224,10 @@ void run_release_job(Collection<String> tls_branches, Collection<String> tf_psa_
                         }
                     }
                 }
-                finally {
-                    stage('result-analysis') {
-                        analysis.analyze_results(infos)
-                    }
+            }
+            finally {
+                stage('result-analysis') {
+                    analysis.analyze_results(infos)
                 }
             }
         } finally {
