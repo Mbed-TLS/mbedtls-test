@@ -207,6 +207,8 @@ void run_release_job(Collection<String> tls_branches, Collection<String> tf_psa_
         List<BranchInfo> infos = []
         try {
             lock(label: 'mbedtls-build-slot', quantity: 1, priority: 5) {
+                common.init_docker_images()
+
                 stage('branch-info') {
                     infos = common.get_branch_information(tls_branches, tf_psa_crypto_branches)
                 }
