@@ -137,8 +137,13 @@ void run_pr_job(boolean is_production, Collection<String> tls_branches, Collecti
 
         try {
             stage('tls-testing') {
-                lock(label: 'mbedtls-build-slot', quantity: 1, priority: is_merge_queue ? 10 : 0) {
+                tests = {
                     run_tls_tests(infos)
+                }
+                if (is_production && env.IS_RESTRICTED) {
+                    tests()
+                } else {
+                    lock(label: 'mbedtls-build-slot', quantity: 1, priority: is_merge_queue ? 10 : 0, tests)
                 }
             }
         } finally {
