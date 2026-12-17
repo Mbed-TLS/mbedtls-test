@@ -508,7 +508,7 @@ boolean pr_run_allowed(String repo_name, int pr) {
     // Check if the job was started manually
     Run run = currentBuild.rawBuild
     if (run.getCause(Cause.UserIdCause) != null) {
-        return true
+        echo "Job was launched manually"
     }
 
     // Check if the PR's author has write access to the repository
@@ -517,7 +517,7 @@ boolean pr_run_allowed(String repo_name, int pr) {
     GHRepository repo = github.getRepository(repo_name)
     GHUser user = repo.getPullRequest(pr).user
     if (repo.hasPermission(user, GHPermissionType.WRITE)) {
-        return true
+        echo "User has write access"
     }
 
     // Check if the PR's author has the permission to launch this job manually
