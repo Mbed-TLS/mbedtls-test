@@ -67,6 +67,8 @@ RUN apt-get update -q && apt-get install -yq \
         doxygen \
         # to run tests in specific time.
         faketime \
+        # required by the Coverity Scan tools
+        file \
         # build dependency of GCC
         flex \
         # to cross-compile for Windows
