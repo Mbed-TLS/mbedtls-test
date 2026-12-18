@@ -59,6 +59,22 @@
 
 /* main job */
 library identifier: 'mbedtls-test@master', retriever: legacySCM(scm)
+
+// Test only. Exercise the production builder before the new job is installed.
+if (env.JOB_BASE_NAME == 'mbed-tls-restricted-pr-test-parametrized' &&
+    env.TEST_BRANCH ==~ /(.+\/)?release-builder-test/) {
+    echo 'Testing the release builder instead of running PR tests'
+    env.MBED_TLS_BRANCH = 'ci-test-mbedtls-release-sync'
+    env.MBED_TLS_VERSION = '4.3.0'
+    env.TF_PSA_CRYPTO_VERSION = '1.3.0'
+    env.RELEASE_DATE = '2026-11-16'
+    env.RC_ITERATION = '0'
+    env.GIT_USER_NAME = 'Minos Galanakis'
+    env.GIT_USER_EMAIL = 'minos.galanakis@arm.com'
+    prepare_release.run_job()
+    return
+}
+
 String target_repo = env.TARGET_REPO ?: 'mbedtls'
 environ.set_pr_environment(target_repo, false)
 mbedtls.run_pr_job(false, env.MBED_TLS_BRANCH, target_repo == 'mbedtls' ? '' : env.TF_PSA_CRYPTO_BRANCH)
