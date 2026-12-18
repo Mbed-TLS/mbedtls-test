@@ -153,6 +153,26 @@ set --
 if [ -n "${SO_TLS:-}" ]; then set -- "$@" --so-tls "$SO_TLS"; fi
 if [ -n "${SO_X509:-}" ]; then set -- "$@" --so-x509 "$SO_X509"; fi
 prepare_rc "$tls" "$MBED_TLS_VERSION" "$@"
+
+package_product() {
+    product=$1
+    rc="$product.$suffix"
+    gen="$rc-genfiles"
+    git checkout -b "$gen" "$rc"
+    if [ "$product" = "$tls" ]; then update_pointer tf-psa-crypto; fi
+    python3 framework/scripts/prepare_release.py --only-step genfiles
+    python3 framework/scripts/make_generated_files.py --list > "$out/$product.generated"
+    test -s "$out/$product.generated"
+    while IFS= read -r file; do
+        git cat-file -e "HEAD:$file"
+    done < "$out/$product.generated"
+    python3 framework/scripts/prepare_release.py --only-step archive --artifact-directory "$out"
+    test -s "$out/$product.tar.bz2"
+    (cd "$out" && sha256sum --check "$product.txt")
+}
+
+(cd tf-psa-crypto && package_product "$crypto")
+package_product "$tls"
 cat "$out/commits.txt"
 '''
 }
