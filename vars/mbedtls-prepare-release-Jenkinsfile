@@ -1,0 +1,7 @@
+#!/usr/bin/env groovy
+// Copyright The Mbed TLS Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// The restricted job supplies the release parameters and checkout settings.
+library identifier: 'mbedtls-test@master', retriever: legacySCM(scm)
+prepare_release.run_job()

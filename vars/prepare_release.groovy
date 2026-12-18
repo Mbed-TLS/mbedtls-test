@@ -1,0 +1,117 @@
+// Copyright The Mbed TLS Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import com.cloudbees.groovy.cps.NonCPS
+import hudson.model.Cause
+import hudson.model.Run
+import hudson.model.User
+import hudson.tasks.Mailer
+import org.mbed.tls.jenkins.BranchInfo
+
+@NonCPS
+private static boolean valid_signoff(Run build, String name, String email) {
+    def cause = build.getCause(Cause.UserIdCause)
+    def user = cause?.userId ? User.getById(cause.userId, false) : null
+    return user != null && user.fullName == name &&
+        user.getProperty(Mailer.UserProperty)?.address == email
+}
+
+private void validate_parameters() {
+    if (!env.JOB_BASE_NAME.contains('restricted') || !env.GIT_CREDENTIALS_ID) {
+        error 'Use a restricted job with existing checkout credentials.'
+    }
+    if (!(env.MBED_TLS_VERSION ==~ /4\.\d+\.\d+/) ||
+        !(env.TF_PSA_CRYPTO_VERSION ==~ /1\.\d+\.\d+/)) {
+        error 'Supply a 4.x.y Mbed TLS version and a 1.x.y TF-PSA-Crypto version.'
+    }
+    if (!(env.RELEASE_DATE ==~ /\d{4}-\d{2}-\d{2}/)) {
+        error 'Supply RELEASE_DATE as YYYY-MM-DD.'
+    }
+    java.time.LocalDate.parse(env.RELEASE_DATE)
+    if (!(env.RC_ITERATION ==~ /0|[1-9]\d*/)) {
+        error 'RC_ITERATION must be 0 or a positive integer.'
+    }
+    ['SO_CRYPTO', 'SO_TLS', 'SO_X509'].each { name ->
+        if (env[name] && !(env[name] ==~ /[0-9]+/)) {
+            error "$name must be blank or a non-negative integer."
+        }
+    }
+    if (!env.MBED_TLS_BRANCH) {
+        error 'Supply MBED_TLS_BRANCH.'
+    }
+    ['MBED_TLS_BRANCH', 'TF_PSA_CRYPTO_BRANCH', 'FRAMEWORK_BRANCH'].each { name ->
+        if (env[name] && !(env[name] ==~ /[a-zA-Z0-9_][a-zA-Z0-9_.\/-]*/)) {
+            error "Expected one branch, tag or commit for $name."
+        }
+    }
+    if (!env.GIT_USER_NAME || !env.GIT_USER_EMAIL ||
+        !valid_signoff(currentBuild.rawBuild, env.GIT_USER_NAME, env.GIT_USER_EMAIL)) {
+        error 'The Git sign-off name and email must match the Jenkins user starting the build.'
+    }
+}
+
+void run_job() {
+    env.RC_ITERATION = env.RC_ITERATION ?: '0'
+    validate_parameters()
+    environ.set_release_environment('mbedtls')
+
+    if (env.TF_PSA_CRYPTO_BRANCH || env.FRAMEWORK_BRANCH) {
+        currentBuild.description = 'Test build with submodule overrides'
+    }
+
+    def info = new BranchInfo(repo: 'mbedtls', branch: env.MBED_TLS_BRANCH)
+    String platform = 'ubuntu-24.04-amd64'
+    analysis.main_record_timestamps('prepare_release') {
+        stage('init-docker-images') {
+            parallel(gen_jobs.gen_dockerfile_builder_job(platform))
+        }
+        lock(label: 'mbedtls-build-slot', quantity: 1, priority: 5) {
+            parallel(gen_jobs.gen_docker_job(
+                [post_success: { common.archive_release_artifacts(info) }],
+                info, 'prepare-rc', 'container-host', platform, preparation_steps()))
+        }
+    }
+}
+
+// Appended to the standard gen_docker_job shell setup (set -eux).
+private String preparation_steps() {
+    // Pass only the release parameters to the existing Docker runner. Quote
+    // each value as a shell literal, including names containing apostrophes.
+    def assignments = [
+        'MBED_TLS_BRANCH', 'TF_PSA_CRYPTO_BRANCH', 'FRAMEWORK_BRANCH',
+        'MBED_TLS_VERSION', 'TF_PSA_CRYPTO_VERSION', 'RELEASE_DATE', 'RC_ITERATION',
+        'SO_CRYPTO', 'SO_TLS', 'SO_X509', 'GIT_USER_NAME', 'GIT_USER_EMAIL'
+    ].collect { name ->
+        def value = (env[name] ?: '').replace("'", "'\"'\"'")
+        "${name}='${value}'"
+    }.join('\n')
+    return assignments + '''
+out="$PWD/release-artifacts"
+mkdir "$out"
+
+# Each checkout must be an actual repository, including the two framework copies.
+for repo in framework tf-psa-crypto tf-psa-crypto/framework; do
+    test -e "$repo/.git"
+done
+tls_base=$(git rev-parse HEAD)
+crypto_base=$(git -C tf-psa-crypto rev-parse HEAD)
+framework=$(git -C framework rev-parse HEAD)
+test "$framework" = "$(git -C tf-psa-crypto/framework rev-parse HEAD)"
+if [ -z "${TF_PSA_CRYPTO_BRANCH:-}" ]; then
+    test "$crypto_base" = "$(git rev-parse HEAD:tf-psa-crypto)"
+fi
+if [ -z "${FRAMEWORK_BRANCH:-}" ]; then
+    test "$framework" = "$(git rev-parse HEAD:framework)"
+    test "$framework" = "$(git -C tf-psa-crypto rev-parse HEAD:framework)"
+fi
+{
+    echo "$MBED_TLS_BRANCH $tls_base"
+    echo "tf-psa-crypto ${TF_PSA_CRYPTO_BRANCH:-pinned} $crypto_base"
+    echo "framework ${FRAMEWORK_BRANCH:-pinned} $framework"
+    echo "release date $RELEASE_DATE"
+    echo "SO versions crypto=${SO_CRYPTO:-unchanged} tls=${SO_TLS:-unchanged} x509=${SO_X509:-unchanged}"
+    git submodule status --recursive
+} > "$out/commits.txt"
+cat "$out/commits.txt"
+'''
+}
