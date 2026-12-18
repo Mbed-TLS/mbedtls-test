@@ -156,6 +156,7 @@ prepare_rc "$tls" "$MBED_TLS_VERSION" "$@"
 
 package_product() {
     product=$1
+    base=$2
     rc="$product.$suffix"
     gen="$rc-genfiles"
     git checkout -b "$gen" "$rc"
@@ -169,10 +170,24 @@ package_product() {
     python3 framework/scripts/prepare_release.py --only-step archive --artifact-directory "$out"
     test -s "$out/$product.tar.bz2"
     (cd "$out" && sha256sum --check "$product.txt")
+
+    # Import into a repository containing only the release-sync prerequisite.
+    bundle="$out/$rc.bundle"
+    git bundle create "$bundle" "^$base" "refs/heads/$rc" "refs/heads/$gen"
+    check=$(mktemp -d)
+    git init --quiet --bare "$check"
+    git -C "$check" fetch --quiet --no-tags --depth=1 "$PWD" "$base"
+    git -C "$check" bundle verify "$bundle"
+    git -C "$check" fetch --quiet "$bundle" "refs/heads/$rc:refs/heads/$rc" "refs/heads/$gen:refs/heads/$gen"
+    for branch in "$rc" "$gen"; do
+        sha=$(git rev-parse "refs/heads/$branch")
+        test "$sha" = "$(git -C "$check" rev-parse "refs/heads/$branch")"
+        echo "$branch $sha" >> "$out/commits.txt"
+    done
 }
 
-(cd tf-psa-crypto && package_product "$crypto")
-package_product "$tls"
+(cd tf-psa-crypto && package_product "$crypto" "$crypto_base")
+package_product "$tls" "$tls_base"
 cat "$out/commits.txt"
 '''
 }
