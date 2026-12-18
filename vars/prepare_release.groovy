@@ -86,8 +86,14 @@ private String preparation_steps() {
         "${name}='${value}'"
     }.join('\n')
     return assignments + '''
+export GIT_AUTHOR_NAME="$GIT_USER_NAME" GIT_COMMITTER_NAME="$GIT_USER_NAME"
+export GIT_AUTHOR_EMAIL="$GIT_USER_EMAIL" GIT_COMMITTER_EMAIL="$GIT_USER_EMAIL"
 out="$PWD/release-artifacts"
 mkdir "$out"
+suffix=rc
+if [ "$RC_ITERATION" != 0 ]; then suffix="rc$RC_ITERATION"; fi
+tls="mbedtls-$MBED_TLS_VERSION"
+crypto="tf-psa-crypto-$TF_PSA_CRYPTO_VERSION"
 
 # Each checkout must be an actual repository, including the two framework copies.
 for repo in framework tf-psa-crypto tf-psa-crypto/framework; do
@@ -112,6 +118,41 @@ fi
     echo "SO versions crypto=${SO_CRYPTO:-unchanged} tls=${SO_TLS:-unchanged} x509=${SO_X509:-unchanged}"
     git submodule status --recursive
 } > "$out/commits.txt"
+
+update_pointer() {
+    if ! git diff --quiet --ignore-submodules=none HEAD -- "$1"; then
+        git add -- "$1"
+        git commit -s -m "Updated $1 submodule" -- "$1"
+    fi
+}
+
+prepare_rc() {
+    git checkout -b "$1.$suffix"
+    if [ -n "${FRAMEWORK_BRANCH:-}" ]; then update_pointer framework; fi
+    if [ "$1" = "$tls" ]; then update_pointer tf-psa-crypto; fi
+    git submodule status --recursive > "$out/$1.submodules"
+    if grep -E '^[-+U]' "$out/$1.submodules"; then
+        echo "Missing or mismatched submodule in $1" >&2
+        exit 1
+    fi
+    version=$2
+    shift 2
+    # Only the explicit options below should reach each product's bump script.
+    unset SO_CRYPTO SO_TLS SO_X509
+    python3 framework/scripts/prepare_release.py --to-step version --release-version "$version" --release-date "$RELEASE_DATE" "$@"
+}
+
+# Keep the Crypto RC checked out until the Mbed TLS RC records its exact SHA.
+(
+    cd tf-psa-crypto
+    set --
+    if [ -n "${SO_CRYPTO:-}" ]; then set -- --so-crypto "$SO_CRYPTO"; fi
+    prepare_rc "$crypto" "$TF_PSA_CRYPTO_VERSION" "$@"
+)
+set --
+if [ -n "${SO_TLS:-}" ]; then set -- "$@" --so-tls "$SO_TLS"; fi
+if [ -n "${SO_X509:-}" ]; then set -- "$@" --so-x509 "$SO_X509"; fi
+prepare_rc "$tls" "$MBED_TLS_VERSION" "$@"
 cat "$out/commits.txt"
 '''
 }
